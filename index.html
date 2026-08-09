@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ELIFOOT 98 · PREMIUM - v 11.0</title>
+<meta name="description" content="Placar oficial das temporadas de Elifoot 98 entre os amigos.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============================= NAVBAR ============================= -->
+<nav class="navbar" id="navbar">
+  <div class="nav-brand"><span class="ball">⚽</span> ELIFOOT <span style="color:var(--gold)">98</span></div>
+  <div class="nav-round-badge mono" id="navRoundBadge">RODADA 1/10 · T1</div>
+  <ul class="nav-links">
+    <li><a href="#capa">Capa</a></li>
+    <li><a href="#rodada">Rodada</a></li>
+    <li><a href="#ranking">Ranking</a></li>
+    <li><a href="#historico">Todas as Temporadas</a></li>
+    <li><a href="#halldafama">Hall da Fama</a></li>
+    <li><a href="#conquistas">Skill Tree</a></li>
+    <li><a href="#relatorios">Relatórios</a></li>
+  </ul>
+  <div class="nav-sync">
+    <span class="sync-dot" id="syncDot" title="Status de sincronização"></span>
+    <button class="nav-burger" id="burgerBtn" aria-label="Menu">☰</button>
+  </div>
+</nav>
+
+<!-- mobile menu -->
+<div id="mobileMenu" class="glass" style="display:none;position:fixed;top:64px;right:16px;left:16px;z-index:199;padding:12px;border-radius:18px;">
+  <a href="#capa" class="mnav">Capa</a>
+  <a href="#rodada" class="mnav">Rodada</a>
+  <a href="#ranking" class="mnav">Ranking</a>
+  <a href="#historico" class="mnav">Todas as Temporadas</a>
+  <a href="#halldafama" class="mnav">Hall da Fama</a>
+  <a href="#conquistas" class="mnav">Skill Tree</a>
+  <a href="#relatorios" class="mnav">Relatórios</a>
+</div>
+
+<!-- ============================= HERO / CAPA ============================= -->
+<header class="hero" id="capa">
+  <div class="hero-bg"></div>
+  <div class="hero-art"></div>
+  <div class="hero-inner">
+    <div class="hero-content">
+      <div class="hero-eyebrow">✦ RODADA <span id="heroRoundNum" class="mono">1</span>/10 · TEMPORADA <span id="heroSeasonNum" class="mono">1</span></div>
+      <h1 class="hero-title">ELIFOOT <span class="accent">98</span></h1>
+      <div class="hero-tag">— PREMIUM —</div>
+      <p class="hero-desc">O placar oficial do campeonato entre os amigos. Registre os resultados de cada rodada e acompanhe quem está mais perto de virar o Rei do Elifoot.</p>
+      <div class="hero-cta">
+        <a href="#rodada" class="btn btn-primary">▶ Ir para a rodada atual</a>
+        <a href="#ranking" class="btn btn-ghost">Ver ranking</a>
+      </div>
+    </div>
+  </div>
+  <div class="scroll-cue">ROLE PARA BAIXO ↓</div>
+</header>
+
+<!-- ============================= JOGADORES + RODADA ============================= -->
+<section class="section" id="rodada">
+  <div class="section-head reveal">
+    <div class="eyebrow">Informações de Rodadas</div>
+    <h2 class="section-title">Jogadores &amp; Rodada</h2>
+    <p class="section-sub">Cadastre até 6 técnicos e registre os eventos de cada uma das 10 rodadas da temporada.</p>
+  </div>
+
+  <!-- Barra de configuração: coisas que você mexe UMA VEZ (trocar jogo,
+       cadastrar técnicos) — não ocupam mais espaço fixo na lateral. -->
+  <div class="rodada-toolbar reveal">
+    <div class="rodada-toolbar-group">
+      <span class="rodada-toolbar-label">Jogo ativo</span>
+      <span class="rodada-toolbar-value" id="activeSaveLabel">Jogo 1</span>
+      <button class="btn btn-ghost btn-sm" onclick="openSavesModal()">🗂 Gerenciar Jogos</button>
+    </div>
+    <div class="rodada-toolbar-group">
+      <div id="playersList" class="rodada-toolbar-players"></div>
+      <span class="chip gold" id="playerCountChip">0 / 6</span>
+      <button class="btn btn-ghost btn-sm" onclick="openPlayersModal()">👤 Gerenciar Técnicos</button>
+    </div>
+  </div>
+
+  <div class="rodada-grid">
+    <!-- SIDEBAR ESQUERDA -->
+    <div class="rodada-sidebar reveal">
+
+      <!-- Ações — mais usado, fica logo no topo da lateral -->
+      <div class="glass glass-pad" style="display:flex;flex-direction:column;gap:10px;">
+        <button class="btn btn-primary btn-block" onclick="finishRound()">🏁 Finalizar rodada</button>
+        <button class="btn btn-ghost btn-block" onclick="openModal('modalResetSeason')">↺ Resetar temporada atual</button>
+        <p class="section-sub" style="margin:0;font-size:11.5px;">Ao finalizar a 10ª rodada, a temporada é encerrada e arquivada automaticamente.</p>
+      </div>
+
+      <!-- Temporada — só isso aqui; o número da rodada já aparece embaixo,
+           no card "Rodada X/10", não precisa repetir. -->
+      <div class="glass glass-pad season-round-mini">
+        <div class="sr-mini-block" style="display:none;">
+          <div class="sr-label">RODADA</div>
+          <div class="sr-value mono" id="bigRoundNum">1</div>
+          <div class="sr-sub">de 10</div>
+        </div>
+        <div class="sr-mini-block">
+          <div class="sr-label">TEMPORADA</div>
+          <div class="sr-value mono" id="bigSeasonNum">1</div>
+        </div>
+      </div>
+
+      <!-- Rodadas -->
+      <div class="glass glass-pad">
+        <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:14px;">Rodada <span id="curRoundLabel" class="mono gold">1</span> / <span id="maxRoundLabel" class="mono">10</span></h3>
+        <div class="round-tabs" id="roundTabs"></div>
+        <div id="roundLockNote"></div>
+      </div>
+
+      <!-- Chamado pra Time / Demitido — contadores diretos (cada clique já soma/desconta ponto na hora) -->
+      <div class="glass glass-pad">
+        <h3 class="display" style="font-size:14px;font-weight:700;margin-bottom:2px;">📞 Chamado pra Time</h3>
+        <p class="section-sub" style="margin-top:0;margin-bottom:10px;font-size:12px;">Cada clique soma <span class="chip green" style="padding:1px 7px;">+1 pt</span> na hora.</p>
+        <div id="chamadoList"></div>
+        <div class="king-banner" style="margin-top:10px;">
+          <div>📞</div>
+          <div><div class="label">MAIS CHAMADO (rodada)</div><div class="value" id="chamadoRoundLabel">—</div></div>
+        </div>
+        <h3 class="display" style="font-size:14px;font-weight:700;margin:16px 0 2px;">🦆 Demitido</h3>
+        <p class="section-sub" style="margin-top:0;margin-bottom:10px;font-size:12px;">Cada clique desconta <span class="chip danger" style="padding:1px 7px;">−1 pt</span>. A 1ª demissão da rodada é grátis se "1º Demitido" já foi marcado na tabela.</p>
+        <div id="demitidoList"></div>
+        <div class="king-banner" style="margin-top:10px;">
+          <div>🦆</div>
+          <div><div class="label">MAIS DEMITIDO (rodada)</div><div class="value" id="demitidoRoundLabel">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLUNA PRINCIPAL -->
+    <div class="rodada-main reveal">
+
+      <!-- Aviso de rodada encerrada -->
+      <div class="round-status-banner" id="roundStatusBanner" style="display:none;margin-bottom:0;"></div>
+
+      <div class="rodada-events-grid">
+        <!-- Tabela de pontuação -->
+        <div class="glass glass-pad" id="scoreCard">
+          <h3 class="display" style="font-size:18px;font-weight:700;margin-bottom:12px;">Eventos da rodada</h3>
+          <div class="table-wrap">
+            <table class="score" id="scoreTable"></table>
+          </div>
+        </div>
+
+        <!-- Pênaltis + Distrital -->
+        <div class="rodada-counters-col">
+          <div class="glass glass-pad">
+            <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:4px;">⚽ Pênaltis da rodada</h3>
+            <p class="section-sub" style="margin-top:0;margin-bottom:14px;font-size:13px;">Quem bateu mais pênaltis vira o Rei do Pênalti (auto: <span class="chip danger" style="padding:2px 8px;">−1 pt</span>).</p>
+            <div id="penaltyList"></div>
+            <div class="king-banner">
+              <div>🟣</div>
+              <div><div class="label">REI DO PÊNALTI (rodada)</div><div class="value" id="reiPenLabel">—</div></div>
+            </div>
+          </div>
+          <div class="glass glass-pad">
+            <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:4px;">🎁 Distrital da rodada</h3>
+            <p class="section-sub" style="margin-top:0;margin-bottom:14px;font-size:13px;">Quem mais pegou distrital vira o Rei do Distrital (auto: <span class="chip danger" style="padding:2px 8px;">−1 pt</span>).</p>
+            <div id="distritalList"></div>
+            <div class="king-banner">
+              <div>🔵</div>
+              <div><div class="label">REI DO DISTRITAL (rodada)</div><div class="value" id="reiDistLabel">—</div></div>
+            </div>
+          </div>
+          <div class="glass glass-pad">
+            <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:4px;">🍆 Cleina da rodada</h3>
+            <p class="section-sub" style="margin-top:0;margin-bottom:14px;font-size:13px;">Todo mundo começa em 1. Quem tiver mais vira o Gylson Cleina sozinho (auto: <span class="chip danger" style="padding:2px 8px;">−5 pt</span>). Empate: ninguém vira Cleina.</p>
+            <div id="cleinaList"></div>
+            <div class="king-banner">
+              <div>🍆</div>
+              <div><div class="label">GYLSON CLEINA (rodada)</div><div class="value" id="reiCleinaLabel">—</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============================= RANKING ATUAL ============================= -->
+<section class="section" id="ranking">
+  <div class="section-head reveal">
+    <div class="eyebrow">Placar ao vivo</div>
+    <h2 class="section-title">Ranking da temporada atual</h2>
+    <p class="section-sub">Atualizado automaticamente conforme você marca os eventos de cada rodada.</p>
+  </div>
+
+  <div class="glass glass-pad reveal" style="margin-bottom:20px;">
+    <div class="coach-list" id="leaderList"></div>
+  </div>
+
+  <div class="glass glass-pad reveal">
+    <h3 class="display" style="font-size:18px;font-weight:700;margin-bottom:16px;">🎖️ Prêmios da temporada (ao vivo)</h3>
+    <div class="grid-3" id="seasonAwardsGrid"></div>
+  </div>
+</section>
+
+<!-- ============================= TODAS AS TEMPORADAS ============================= -->
+<section class="section" id="historico">
+  <div class="section-head reveal">
+    <div class="eyebrow">Informações de Temporadas</div>
+    <h2 class="section-title">Todas as Temporadas</h2>
+    <p class="section-sub">Recordes, o trono do Rei do Elifoot e o histórico completo de temporadas deste jogo.</p>
+  </div>
+
+  <!-- Aviso grande: última temporada encerrada -->
+  <div class="season-end-banner reveal" id="seasonEndBanner" style="display:none;"></div>
+
+  <!-- Rei do Elifoot — vitrine especial + Rei da Dobradinha ao lado, mesmo tamanho -->
+  <div class="reveal rei-dobradinha-row" style="margin-bottom:20px;">
+    <div class="rei-showcase" id="reiShowcase" data-parallax="bg">
+      <div class="rei-showcase-content" id="reiShowcaseContent"></div>
+    </div>
+    <div class="glass glass-pad dobradinha-banner" id="dobradinhaBanner"></div>
+    <div class="glass glass-pad cafe-banner">
+      <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:12px;">☕ Relatório: Café com Leite</h3>
+      <div id="cafeHeadline"></div>
+      <div class="cafe-list" id="cafeReportList"></div>
+    </div>
+  </div>
+
+  <!-- Podium -->
+  <div class="glass glass-pad reveal" style="margin-bottom:20px;">
+    <h3 class="display" style="font-size:18px;font-weight:700;margin-bottom:6px;text-align:center;">🏆 Pódio da última temporada</h3>
+    <div class="podium-stage" id="podiumStage"></div>
+  </div>
+
+  <!-- Recordes -->
+  <div class="glass glass-pad reveal" style="margin-bottom:20px;">
+    <h3 class="display" style="font-size:18px;font-weight:700;margin-bottom:16px;">🏅 Maiores recordes (todas as temporadas)</h3>
+    <div class="grid-3" id="recordsGrid"></div>
+  </div>
+
+  <!-- Histórico de temporadas -->
+  <div class="glass glass-pad reveal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+      <h3 class="display" style="font-size:18px;font-weight:700;">Temporadas jogadas</h3>
+      <button class="btn btn-danger btn-sm" onclick="openModal('modalResetAll')">Apagar histórico deste jogo</button>
+    </div>
+    <div class="grid-3" id="seasonsGrid"></div>
+  </div>
+</section>
+
+<!-- ============================= HALL DA FAMA (global, imutável) ============================= -->
+<section class="section" id="halldafama">
+  <div class="section-head reveal" style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;">
+    <div>
+      <div class="eyebrow">Registro permanente</div>
+      <h2 class="section-title">🏛️ Hall da Fama</h2>
+      <p class="section-sub">Isso nunca é apagado — sobrevive a reset de temporada, reset de jogo, e continua valendo mesmo quando um jogo novo é criado com outros técnicos.</p>
+    </div>
+  </div>
+  <div class="grid-3 reveal">
+    <div class="glass glass-pad">
+      <h3 class="display" style="font-size:15px;font-weight:700;margin-bottom:12px;">👑 Reis do Elifoot</h3>
+      <div class="hof-list" id="hofReiElifoot"></div>
+    </div>
+    <div class="glass glass-pad">
+      <h3 class="display" style="font-size:15px;font-weight:700;margin-bottom:12px;">🤝👑 Rei da Dobradinha</h3>
+      <p class="section-sub" style="margin:0 0 10px;font-size:12px;">2 dobradinhas dentro da mesma temporada — bem difícil.</p>
+      <div class="hof-list" id="hofReiDobradinha"></div>
+    </div>
+    <div class="glass glass-pad">
+      <h3 class="display" style="font-size:15px;font-weight:700;margin-bottom:12px;">☕ Cafés com Leite</h3>
+      <div class="hof-list" id="hofCafe"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================= SKILL TREE (protótipo) ============================= -->
+<section class="section" id="conquistas">
+  <div class="section-head reveal">
+    <div class="eyebrow">Protótipo · em teste</div>
+    <h2 class="section-title">🌳 Skill Tree dos Técnicos</h2>
+    <p class="section-sub">Clique no nome de um técnico pra ver a árvore dele. Ícones ainda de exemplo — se não curtir, é só falar que a gente ajusta ou tira.</p>
+  </div>
+  <div class="glass glass-pad reveal skilltree-card">
+    <div class="skilltree-players" id="skilltreePlayers"></div>
+    <div class="skilltree-wrap" id="skilltreeWrap"></div>
+  </div>
+</section>
+
+<!-- ============================= RELATÓRIOS ============================= -->
+<section class="section" id="relatorios">
+  <div class="section-head reveal">
+    <div class="eyebrow">Dashboards</div>
+    <h2 class="section-title">Relatórios</h2>
+    <p class="section-sub">Compare todos os técnicos de uma vez ou clique num nome pra ver o relatório individual dele.</p>
+  </div>
+
+  <div class="glass glass-pad reveal" style="margin-bottom:20px;">
+    <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:4px;">📊 Comparativo entre todos os técnicos</h3>
+    <p class="section-sub" style="margin-top:0;margin-bottom:10px;font-size:13px;">Pontuação e eventos somados de TODAS as temporadas (inclusive a atual), lado a lado. Maior campeão: quem tem mais Primeira Divisão (empate desempata pela Taça).</p>
+    <div id="compareChampionHeadline" style="margin-bottom:14px;"></div>
+    <div class="table-wrap">
+      <table class="score" id="compareTable"></table>
+    </div>
+  </div>
+
+  <div class="glass glass-pad reveal">
+    <h3 class="display" style="font-size:16px;font-weight:700;margin-bottom:14px;">Relatório individual</h3>
+    <div id="reportPlayerChips" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+    <div id="reportBody"></div>
+  </div>
+</section>
+
+<!-- ============================= FOOTER / SYNC ============================= -->
+<footer class="footer">
+  <div class="glass sync-bar">
+    <div class="sync-status">
+      <span class="sync-dot" id="syncDot2"></span>
+      <span id="syncText">Não conectado à planilha ainda</span>
+    </div>
+    <div class="sync-actions">
+      <button class="btn btn-ghost btn-sm" onclick="syncNow(true)">🔄 Sincronizar agora</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportBackup()">💾 Baixar backup</button>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('fileImport').click()">📂 Importar backup</button>
+      <input type="file" id="fileImport" style="display:none" accept=".json,.txt" onchange="importBackup(event)">
+    </div>
+  </div>
+  <div class="footer-note">ELIFOOT 98 PREMIUM · feito para os amigos · dados sincronizados via Google Sheets</div>
+</footer>
+
+<!-- ============================= MODAIS ============================= -->
+
+<div class="modal-overlay" id="modalPlayers">
+  <div class="modal-box">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalPlayers')">✕</button></div>
+    <h3 class="display" style="font-size:20px;font-weight:800;margin-bottom:6px;">Gerenciar técnicos</h3>
+    <p class="section-sub" style="margin-bottom:18px;">Até 6 jogadores neste jogo.</p>
+    <div id="playerInputs" style="display:flex;flex-direction:column;gap:10px;"></div>
+    <button class="btn btn-primary btn-block" style="margin-top:18px;" onclick="savePlayers()">✔ Salvar técnicos</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalSaves">
+  <div class="modal-box" style="max-width:540px;">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalSaves')">✕</button></div>
+    <h3 class="display" style="font-size:20px;font-weight:800;margin-bottom:6px;">Meus jogos</h3>
+    <p class="section-sub" style="margin-bottom:16px;">Cada jogo guarda seu próprio elenco de técnicos, rodadas e histórico de temporadas — separado dos outros.</p>
+    <div id="savesList" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;"></div>
+    <div style="display:flex;gap:10px;">
+      <input class="field" id="newSaveName" placeholder="Nome do novo jogo (ex: Grupo dos amigos)">
+      <button class="btn btn-primary" onclick="createSave()" style="flex-shrink:0;">+ Criar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalSeasonDetail">
+  <div class="modal-box" style="max-width:560px;">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalSeasonDetail')">✕</button></div>
+    <div id="seasonDetailContent"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalResetSeason">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalResetSeason')">✕</button></div>
+    <h3 class="display" style="font-size:18px;font-weight:800;color:var(--danger);margin-bottom:10px;">⚠ Resetar temporada atual</h3>
+    <p class="section-sub" style="margin-bottom:20px;">Isso apaga os dados da temporada em andamento (rodadas, pênaltis, distrital) deste jogo. O histórico de temporadas finalizadas <b>não</b> é afetado.</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-danger btn-block" onclick="doResetSeason()">Sim, resetar</button>
+      <button class="btn btn-ghost btn-block" onclick="closeModal('modalResetSeason')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalResetAll">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalResetAll')">✕</button></div>
+    <h3 class="display" style="font-size:18px;font-weight:800;color:var(--danger);margin-bottom:10px;">⚠ Apagar histórico deste jogo</h3>
+    <p class="section-sub" style="margin-bottom:20px;">Isso apaga <b>todas</b> as temporadas, técnicos e recordes deste jogo específico — inclusive na planilha. Os outros jogos salvos não são afetados. Não tem volta.</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-danger btn-block" onclick="doResetAll()">Sim, apagar tudo deste jogo</button>
+      <button class="btn btn-ghost btn-block" onclick="closeModal('modalResetAll')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalSeasonEnd">
+  <div class="modal-box" style="max-width:460px;">
+    <div class="modal-close-row"><button class="modal-close" onclick="closeModal('modalSeasonEnd')">✕</button></div>
+
+    <div class="trophy-reveal" id="trophyReveal">
+      <div class="confetti-layer" id="confettiLayer"></div>
+      <img src="images/trofeu.png" alt="Troféu" class="trophy-img">
+      <div class="trophy-winner-name" id="trophyWinnerName"></div>
+    </div>
+
+    <h3 class="display" style="font-size:20px;font-weight:800;color:var(--gold);margin-bottom:6px;text-align:center;">🏆 Temporada Encerrada</h3>
+    <p class="section-sub" style="margin-bottom:20px;text-align:center;" id="modalSeasonEndText"></p>
+
+    <p style="font-weight:700;font-size:14px;margin-bottom:10px;">Deseja ver os dados dessa temporada agora?</p>
+    <div style="display:flex;gap:10px;margin-bottom:22px;">
+      <button class="btn btn-primary btn-block" onclick="seasonEndViewResults()">Sim, ver os dados</button>
+      <button class="btn btn-ghost btn-block" onclick="seasonEndDismiss()">Não, continuar jogando</button>
+    </div>
+
+    <p style="font-weight:700;font-size:14px;margin-bottom:10px;">Deseja fechar essa temporada e atualizar os dados na planilha agora (backup automático)?</p>
+    <button class="btn btn-green btn-block" onclick="seasonEndSyncBackup()">🔄 Sim, sincronizar e fazer backup</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
