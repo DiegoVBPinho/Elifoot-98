@@ -347,6 +347,21 @@ table.score td:first-child{text-align:left;}
 .step-btn.plus:hover{background:rgba(18,177,92,0.18);color:var(--green);border-color:rgba(18,177,92,0.4);}
 .step-count{width:30px;text-align:center;font-family:'JetBrains Mono';font-weight:700;font-size:15px;}
 
+/* Dentro da tabela de eventos os steppers ficam lado a lado (várias colunas
+   de jogador) — versão compacta para não poluir a tabela. */
+.score .stepper{gap:5px;}
+.score .stepper .step-btn{width:22px;height:22px;border-radius:6px;font-size:13px;}
+.score .stepper .step-count{width:18px;font-size:12.5px;}
+
+/* Totais acumulados na temporada (Pênaltis/Distrital), abaixo do contador
+   da rodada atual dentro do mesmo card. */
+.totals-mini{
+  margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);
+  display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);
+}
+.totals-mini b{color:var(--ivory);font-weight:700;}
+.totals-mini .totals-mini-label{width:100%;font-family:'JetBrains Mono';font-size:10.5px;letter-spacing:0.05em;color:var(--muted);margin-bottom:2px;}
+
 .king-banner{
   display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:14px;
   background:rgba(242,194,48,0.08);border:1px solid rgba(242,194,48,0.3);margin-top:14px;

@@ -5,8 +5,8 @@
 // =================== PONTUAÇÃO ===================
 // anim = classe de animação do ícone quando exibido em rankings/prêmios.
 const SCORE_ICONS = [
-  {icon:'🏆', label:'Campeão da Primeira Divisão', val:100, anim:'anim-shine'},
-  {icon:'🍸', label:'Campeão da Taça',              val:50,  anim:'anim-shine'},
+  {icon:'🏆', label:'Campeão da Primeira Divisão', val:100, anim:'anim-shine', counter:true},
+  {icon:'🍸', label:'Campeão da Taça',              val:50,  anim:'anim-shine', counter:true},
   {icon:'🗒️', label:'Assinou o Termo',               val:-20, anim:'anim-wiggle'},
   {icon:'🍆', label:'Gylson Cleina',                 val:-5,  anim:'anim-wiggle', auto:true},
   {icon:'🦆', label:'1º Demitido',                   val:-5,  anim:'anim-duck'},
@@ -19,14 +19,21 @@ const SCORE_ICONS = [
   {icon:'2️⃣', label:'Parou na 2ª Divisão',           val:3,   anim:'anim-spin-slow'},
   {icon:'3️⃣', label:'Parou na 3ª Divisão',           val:1,   anim:'anim-spin-slow'},
   {icon:'👕', label:'Time Dado',                      val:-1,  anim:'anim-wiggle'},
+  // "seasonBonus": não é marcado rodada a rodada — é recalculado ao vivo a
+  // partir de quem tem mais rodadas vencidas na temporada (ver
+  // computeRoundLeaders) e soma só UMA VEZ no total do jogador, não uma vez
+  // por rodada. Por isso roundScore() ignora esse índice e playerTotal() soma
+  // ele à parte.
+  {icon:'🥇', label:'Líder de Rodadas (Temporada)',  val:20,  anim:'anim-shine', auto:true, seasonBonus:true},
 ];
 // Índices fixos de eventos que têm lógica especial em outros lugares do
 // código (Cleina/Pênalti/Distrital são "auto"; 1º Demitido sincroniza com o
-// contador acumulativo "Demitido").
+// contador acumulativo "Demitido"; Líder de Rodadas é o bônus de temporada).
 const IDX_CLEINA = 3;
 const IDX_DEMITIDO_EVENTO = 4;
 const IDX_PEN = 5;
 const IDX_DIST = 6;
+const IDX_ROUND_LEADER = SCORE_ICONS.length - 1;
 
 const MAX_PLAYERS = 6;
 const MAX_ROUNDS = 10;
@@ -627,16 +634,40 @@ function renderScoreTable(){
   save.players.forEach(p=> html += `<th>${escapeHtml(p)}</th>`);
   html += '</tr></thead><tbody>';
 
+  const roundLeaders = computeRoundLeaders();
   SCORE_ICONS.forEach((s,i)=>{
     const ptsClass = s.val > 0 ? 'pos' : s.val < 0 ? 'neg' : '';
     html += `<tr><td><div class="event-label"><span>${s.icon}</span><span>${s.label}</span><span class="pts ${ptsClass}">${s.val>0?'+':''}${s.val}</span></div></td>`;
+    // "1º Demitido" só pode valer pra UM técnico por rodada — quem já marcou
+    // trava a caixinha dos outros (igual ao Rei do Pênalti, mas aqui é uma
+    // trava manual, não um cálculo automático).
+    const demitidoOwner = i === IDX_DEMITIDO_EVENTO
+      ? save.players.find(pl=> !!((data[pl]||{})[i])) || null
+      : null;
     save.players.forEach(p=>{
       const pdata = data[p] || {};
-      const checked = !!pdata[i];
+      if(s.counter){
+        const cnt = Number(pdata[i])||0;
+        if(editable){
+          html += `<td><div class="stepper">
+              <span class="step-btn minus" onclick="changeScoreCount('${escapeAttr(p)}',${i},-1)">−</span>
+              <span class="step-count mono">${cnt}</span>
+              <span class="step-btn plus" onclick="changeScoreCount('${escapeAttr(p)}',${i},1)">+</span>
+            </div></td>`;
+        }else{
+          html += `<td><div class="stepper"><span class="step-count mono">${cnt}</span></div></td>`;
+        }
+        return;
+      }
+      // Bônus de temporada (Líder de Rodadas): não vem de pdata, vem de quem
+      // está liderando em rodadas vencidas até agora.
+      const checked = s.seasonBonus ? roundLeaders.includes(p) : !!pdata[i];
       if(s.auto){
         html += `<td><span class="toggle locked ${checked?'on':''}" title="Marcado automaticamente">${checked?'✓':''}</span></td>`;
       }else if(!editable){
         html += `<td><span class="toggle locked ${checked?'on':''}" title="Rodada encerrada">${checked?'✓':''}</span></td>`;
+      }else if(demitidoOwner && demitidoOwner !== p){
+        html += `<td><span class="toggle locked" title="Só um técnico pode ser o 1º Demitido por rodada">${''}</span></td>`;
       }else{
         html += `<td><span class="toggle ${checked?'on':''}" onclick="toggleScore('${escapeAttr(p)}',${i},this)">${checked?'✓':''}</span></td>`;
       }
@@ -664,7 +695,10 @@ function roundScore(p, roundIdx){
   const rData = save.currentGame.rounds[roundIdx] || {};
   const pdata = rData[p] || {};
   let rs = 0;
-  SCORE_ICONS.forEach((s,i)=>{ if(pdata[i]) rs += s.val; });
+  SCORE_ICONS.forEach((s,i)=>{
+    if(s.seasonBonus) return; // não é por rodada — ver playerTotal()
+    if(s.counter){ rs += (Number(pdata[i])||0) * s.val; } else if(pdata[i]){ rs += s.val; }
+  });
   const chamadoData = save.currentGame.chamado[roundIdx] || {};
   rs += (chamadoData[p] || 0);
   const demitidoData = save.currentGame.demitido[roundIdx] || {};
@@ -677,7 +711,32 @@ function playerTotal(p){
   const save = cur();
   let total = 0;
   save.currentGame.rounds.forEach((r,idx)=> total += roundScore(p, idx));
+  if(computeRoundLeaders().includes(p)) total += SCORE_ICONS[IDX_ROUND_LEADER].val;
   return total;
+}
+
+// Quantas rodadas cada jogador já venceu na temporada atual (ver
+// computeRoundWinner — empate ou 0x0 não conta pra ninguém).
+function computeRoundWinsCounts(){
+  const save = cur();
+  const counts = {}; save.players.forEach(p=> counts[p] = 0);
+  save.currentGame.rounds.forEach((r,idx)=>{
+    const w = computeRoundWinner(idx, save.players);
+    if(w) counts[w] = (counts[w]||0) + 1;
+  });
+  return counts;
+}
+// Quem está na frente em rodadas vencidas até agora — vira o "Líder de
+// Rodadas" e ganha o bônus de temporada (SCORE_ICONS[IDX_ROUND_LEADER].val).
+// Empate no topo: todos os empatados recebem (mesma regra do Rei do
+// Pênalti/Distrital).
+function computeRoundLeaders(){
+  const save = cur();
+  const counts = computeRoundWinsCounts();
+  let max = 0;
+  save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
+  if(max <= 0) return [];
+  return save.players.filter(p=> counts[p] === max);
 }
 
 function toggleScore(player, iconIdx, el){
@@ -687,6 +746,11 @@ function toggleScore(player, iconIdx, el){
   if(!save.currentGame.rounds[round][player]) save.currentGame.rounds[round][player] = {};
   const cval = !!save.currentGame.rounds[round][player][iconIdx];
   const nval = !cval;
+  if(iconIdx === IDX_DEMITIDO_EVENTO && nval){
+    const rData = save.currentGame.rounds[round] || {};
+    const already = save.players.find(pl=> pl!==player && !!((rData[pl]||{})[iconIdx]));
+    if(already){ toast(`Só um técnico pode ser o 1º Demitido por rodada (já é ${already}).`); return; }
+  }
   save.currentGame.rounds[round][player][iconIdx] = nval;
   // "1º Demitido" sincroniza com o contador acumulativo "Demitido": marcar
   // soma 1 (de graça, sem descontar ponto extra — o -5 do evento já cobre),
@@ -702,6 +766,23 @@ function toggleScore(player, iconIdx, el){
   renderSeasonAwards();
   renderDobradinhaBanner();
   if(iconIdx === IDX_DEMITIDO_EVENTO) renderDemitidoList();
+}
+
+// Eventos "contador" (ex: Campeão da Taça) podem acontecer mais de uma vez
+// na mesma rodada — diferente do toggleScore, aqui o valor é um número que
+// multiplica o valor-base do evento (ver roundScore).
+function changeScoreCount(player, iconIdx, delta){
+  const save = cur();
+  const round = save.currentGame.currentRound;
+  if(!isRoundEditable(round)){ toast('Essa rodada já foi encerrada.'); return; }
+  if(!save.currentGame.rounds[round][player]) save.currentGame.rounds[round][player] = {};
+  const cval = Number(save.currentGame.rounds[round][player][iconIdx]) || 0;
+  save.currentGame.rounds[round][player][iconIdx] = Math.max(0, cval + delta);
+  saveState();
+  renderScoreTable();
+  renderLeaderboard();
+  renderSeasonAwards();
+  renderDobradinhaBanner();
 }
 
 // =================== AUTO REI (pênalti / distrital / cleina) ===================
@@ -749,6 +830,20 @@ function renderPenaltyList(){
     return `<div class="counter-row"><span class="counter-name">${escapeHtml(p)}</span><div class="stepper">${steppers}</div></div>`;
   }).join('');
   updateReiPenaltyLabel();
+  renderPenaltyTotals();
+}
+// Soma de pênaltis batidos por cada jogador em TODAS as rodadas da
+// temporada atual (não só a rodada aberta) — pedido explícito: mostrar o
+// total acumulado de todo mundo, não só de quem está na frente.
+function renderPenaltyTotals(){
+  const save = cur();
+  const el = document.getElementById('penaltyTotals');
+  if(!el) return;
+  if(!save.players.length){ el.innerHTML = ''; return; }
+  const totals = {}; save.players.forEach(p=> totals[p] = 0);
+  save.currentGame.penalties.forEach(r=> save.players.forEach(p=> totals[p] += (r[p]||0)));
+  el.innerHTML = `<div class="totals-mini-label">TOTAL NA TEMPORADA</div>` +
+    save.players.map(p=> `<span><b>${escapeHtml(p)}</b> ${totals[p]}</span>`).join('');
 }
 function changePen(p, delta){
   const save = cur();
@@ -759,6 +854,7 @@ function changePen(p, delta){
   const el = document.getElementById('pen-' + cssId(p));
   if(el) el.textContent = save.currentGame.penalties[round][p];
   updateReiPenaltyLabel();
+  renderPenaltyTotals();
   updateAutoChecks('pen');
 }
 function updateReiPenaltyLabel(){
@@ -787,6 +883,18 @@ function renderDistritalList(){
     return `<div class="counter-row"><span class="counter-name">${escapeHtml(p)}</span><div class="stepper">${steppers}</div></div>`;
   }).join('');
   updateReiDistritalLabel();
+  renderDistritalTotals();
+}
+// Mesma ideia do renderPenaltyTotals(), mas pro Distrital.
+function renderDistritalTotals(){
+  const save = cur();
+  const el = document.getElementById('distritalTotals');
+  if(!el) return;
+  if(!save.players.length){ el.innerHTML = ''; return; }
+  const totals = {}; save.players.forEach(p=> totals[p] = 0);
+  save.currentGame.distrital.forEach(r=> save.players.forEach(p=> totals[p] += (r[p]||0)));
+  el.innerHTML = `<div class="totals-mini-label">TOTAL NA TEMPORADA</div>` +
+    save.players.map(p=> `<span><b>${escapeHtml(p)}</b> ${totals[p]}</span>`).join('');
 }
 function changeDist(p, delta){
   const save = cur();
@@ -797,6 +905,7 @@ function changeDist(p, delta){
   const el = document.getElementById('dist-' + cssId(p));
   if(el) el.textContent = save.currentGame.distrital[round][p];
   updateReiDistritalLabel();
+  renderDistritalTotals();
   updateAutoChecks('dist');
 }
 function updateReiDistritalLabel(){
@@ -979,10 +1088,15 @@ function renderLeaderboard(){
   const topTotal = sorted.length ? playerTotal(sorted[0]) : 0;
   const tiedAtTop = sorted.filter(p=> playerTotal(p) === topTotal).length > 1;
   const hasLeader = topTotal > 0 && !tiedAtTop;
+  const roundWinCounts = computeRoundWinsCounts();
+  const bonusLeaders = computeRoundLeaders();
+  const bonusVal = SCORE_ICONS[IDX_ROUND_LEADER].val;
   c.innerHTML = sorted.map((p,i)=>{
     const total = playerTotal(p);
     const mood = moodEmoji(p, save);
     const isLeader = hasLeader && i===0;
+    const wins = roundWinCounts[p] || 0;
+    const getsBonus = bonusLeaders.includes(p);
     return `<div class="coach-card ${isLeader?'leading':''}">
       <div class="coach-avatar-wrap">
         <div class="coach-avatar">${mood}</div>
@@ -990,6 +1104,10 @@ function renderLeaderboard(){
       </div>
       <div class="coach-info">
         <div class="coach-name">${escapeHtml(p)}</div>
+        <div class="coach-tags">
+          <span class="chip" style="padding:2px 8px;font-size:11px;">🥇 ${wins}× em 1º</span>
+          ${getsBonus ? `<span class="chip gold" style="padding:2px 8px;font-size:11px;">+${bonusVal} pts líder</span>` : ''}
+        </div>
       </div>
       <div class="coach-score mono" style="color:${totalColor(total)}">${total}</div>
     </div>`;
@@ -1027,7 +1145,7 @@ function computeLiveSeasonStats(){
   save.currentGame.rounds.forEach((r,idx)=>{
     save.players.forEach(p=>{
       const pdata = r[p] || {};
-      SCORE_ICONS.forEach((s,i)=>{ if(pdata[i]) stats[p].events[i]++; });
+      SCORE_ICONS.forEach((s,i)=>{ stats[p].events[i] += Number(pdata[i])||0; });
       // Dobradinha só vale quando Campeão da Primeira Divisão (0) e Campeão da
       // Taça (1) foram marcados NA MESMA RODADA.
       if(pdata[0] && pdata[1]) stats[p].dobradinhaLive = true;
@@ -1050,7 +1168,7 @@ function computeLiveSeasonStats(){
 function buildEventRankingCards(perPlayerEvents, playersUniverse){
   const cards = [];
   SCORE_ICONS.forEach((s,idx)=>{
-    if(idx===5 || idx===6) return; // pênalti/distrital têm cards dedicados (acumulado)
+    if(idx===5 || idx===6 || idx===IDX_ROUND_LEADER) return; // pênalti/distrital/líder de rodadas têm cards dedicados
     let bestP='—', bestV=0;
     playersUniverse.forEach(p=>{
       const v = (perPlayerEvents[p] && perPlayerEvents[p][idx]) || 0;
@@ -1074,8 +1192,14 @@ function renderSeasonAwards(){
   if(!save.players.length){ c.innerHTML = '<div class="empty-state">Cadastre os técnicos para desbloquear os prêmios da temporada.</div>'; return; }
 
   const stats = computeLiveSeasonStats();
-  const entries = Object.entries(stats);
-  const bestBy = (key)=> [...entries].sort((a,b)=> b[1][key]-a[1][key])[0];
+  // Empate no topo mostra TODOS os empatados (mesma regra do Rei do
+  // Pênalti/Distrital) — antes só mostrava um nome arbitrário.
+  const bestBy = (key)=>{
+    let max = 0;
+    save.players.forEach(p=>{ if(stats[p][key] > max) max = stats[p][key]; });
+    const winners = save.players.filter(p=> stats[p][key] === max && max > 0);
+    return { names: winners.length ? winners.join(' & ') : '—', val: max };
+  };
   const leaderRound = bestBy('roundWins');
   const leaderPen = bestBy('penaltyTotal');
   const leaderDist = bestBy('distritalTotal');
@@ -1093,15 +1217,18 @@ function renderSeasonAwards(){
   const penWins = bestByEventCount(IDX_PEN);
   const distWins = bestByEventCount(IDX_DIST);
   const cafeCandidates = computeCafeCandidates(save.currentGame.rounds, save.players);
+  const roundLeaders = computeRoundLeaders();
+  const bonusVal = SCORE_ICONS[IDX_ROUND_LEADER].val;
 
   const dedicated = [
-    {icon:'🏅', anim:'anim-spin-slow', label:'Líder de rodadas até agora', name: leaderRound[1].roundWins>0? leaderRound[0]:'—', val: leaderRound[1].roundWins},
+    {icon:'🏅', anim:'anim-spin-slow', label:'Líder de rodadas até agora', name: leaderRound.names, val: leaderRound.val>0? leaderRound.val : null},
+    {icon:'🥇', anim:'anim-shine',     label:`Bônus de liderança (+${bonusVal} pts)`, name: roundLeaders.length? roundLeaders.join(' & ') : '—', val: roundLeaders.length? bonusVal : null},
     {icon:'⚽', anim:'anim-spin',      label:'Rei do Pênalti (temporada)', name: penWins.names, val: penWins.val>0? penWins.val : null},
-    {icon:'⚽', anim:'anim-spin',      label:'Pênaltis (acumulado)', name: leaderPen[1].penaltyTotal>0? leaderPen[0]:'—', val: leaderPen[1].penaltyTotal},
+    {icon:'⚽', anim:'anim-spin',      label:'Pênaltis (acumulado)', name: leaderPen.names, val: leaderPen.val>0? leaderPen.val : null},
     {icon:'🎁', anim:'anim-bounce',    label:'Rei do Distrital (temporada)', name: distWins.names, val: distWins.val>0? distWins.val : null},
-    {icon:'🎁', anim:'anim-bounce',    label:'Distrital (acumulado)', name: leaderDist[1].distritalTotal>0? leaderDist[0]:'—', val: leaderDist[1].distritalTotal},
-    {icon:'🦆', anim:'anim-duck',      label:'+ demitido da temporada', name: leaderDemitido[1].demitidoTotal>0? leaderDemitido[0]:'—', val: leaderDemitido[1].demitidoTotal},
-    {icon:'📞', anim:'anim-bounce',    label:'+ chamado pra assumir o time', name: leaderChamado[1].chamadoTotal>0? leaderChamado[0]:'—', val: leaderChamado[1].chamadoTotal},
+    {icon:'🎁', anim:'anim-bounce',    label:'Distrital (acumulado)', name: leaderDist.names, val: leaderDist.val>0? leaderDist.val : null},
+    {icon:'🦆', anim:'anim-duck',      label:'+ demitido da temporada', name: leaderDemitido.names, val: leaderDemitido.val>0? leaderDemitido.val : null},
+    {icon:'📞', anim:'anim-bounce',    label:'+ chamado pra assumir o time', name: leaderChamado.names, val: leaderChamado.val>0? leaderChamado.val : null},
   ];
 
   const perPlayerEvents = {}; save.players.forEach(p=> perPlayerEvents[p] = stats[p].events);
@@ -1281,7 +1408,7 @@ function computeDobradinhas(save){
 function computeAllTimeEventCounts(save, playersUniverse){
   const counts = {}; playersUniverse.forEach(p=> counts[p] = SCORE_ICONS.map(()=>0));
   save.games.forEach(g=> g.rounds.forEach(r=> playersUniverse.forEach(p=>{
-    if(r[p]) SCORE_ICONS.forEach((s,i)=>{ if(r[p][i]) counts[p][i]++; });
+    if(r[p]) SCORE_ICONS.forEach((s,i)=>{ counts[p][i] += Number(r[p][i])||0; });
   })));
   return counts;
 }
@@ -1330,9 +1457,9 @@ function computeSkillStats(p){
   save.games.forEach(g=>{
     if(g.winner===p) titulos++;
     roundWinsTotal += (g.roundWins && g.roundWins[p]) || 0;
-    g.rounds.forEach(r=>{ if(r[p]){ if(r[p][1]) tacas++; if(r[p][8]) subiu++; if(r[p][9]) melhorRanking++; } });
+    g.rounds.forEach(r=>{ if(r[p]){ tacas += Number(r[p][1])||0; if(r[p][8]) subiu++; if(r[p][9]) melhorRanking++; } });
   });
-  save.currentGame.rounds.forEach(r=>{ if(r[p]){ if(r[p][1]) tacas++; if(r[p][8]) subiu++; if(r[p][9]) melhorRanking++; } });
+  save.currentGame.rounds.forEach(r=>{ if(r[p]){ tacas += Number(r[p][1])||0; if(r[p][8]) subiu++; if(r[p][9]) melhorRanking++; } });
 
   const dobraCounts = computeDobradinhas(save);
   const dobradinhas = dobraCounts[p] || 0;
@@ -1779,14 +1906,14 @@ function computeAllTimeCompareStats(save, everPlayers){
 
   save.games.forEach(g=>{
     g.rounds.forEach(r=> everPlayers.forEach(p=>{
-      if(r[p]) SCORE_ICONS.forEach((s,i)=>{ if(r[p][i]) stats[p].events[i]++; });
+      if(r[p]) SCORE_ICONS.forEach((s,i)=>{ stats[p].events[i] += Number(r[p][i])||0; });
     }));
     everPlayers.forEach(p=>{ stats[p].roundWins += (g.roundWins && g.roundWins[p]) || 0; });
   });
 
   save.currentGame.rounds.forEach((r,idx)=>{
     everPlayers.forEach(p=>{
-      if(r[p]) SCORE_ICONS.forEach((s,i)=>{ if(r[p][i]) stats[p].events[i]++; });
+      if(r[p]) SCORE_ICONS.forEach((s,i)=>{ stats[p].events[i] += Number(r[p][i])||0; });
     });
     const rWinner = computeRoundWinner(idx, save.players);
     if(rWinner && stats[rWinner]) stats[rWinner].roundWins++;
@@ -1859,6 +1986,7 @@ function renderCompareDashboard(){
   html += '</tr>';
 
   SCORE_ICONS.forEach((s,i)=>{
+    if(s.seasonBonus) return; // bônus de temporada é calculado ao vivo, não é "contado" por rodada
     html += `<tr><td><div class="event-label"><span>${s.icon}</span><span>${s.label}</span></div></td>`;
     everPlayers.forEach(p=>{
       const val = stats[p].events[i];
@@ -1877,9 +2005,9 @@ function computePlayerReport(p){
   const save = cur();
   const seasons = save.games.filter(g=>g.players.includes(p)).map(g=>({season:g.gameNum, score:g.scores[p]||0, winner:g.winner===p}));
   const eventCounts = SCORE_ICONS.map(()=>0);
-  save.games.forEach(g=> g.rounds.forEach(r=>{ if(r[p]) SCORE_ICONS.forEach((s,i)=>{ if(r[p][i]) eventCounts[i]++; }); }));
+  save.games.forEach(g=> g.rounds.forEach(r=>{ if(r[p]) SCORE_ICONS.forEach((s,i)=>{ eventCounts[i] += Number(r[p][i])||0; }); }));
   if(save.players.includes(p)){
-    save.currentGame.rounds.forEach(r=>{ if(r[p]) SCORE_ICONS.forEach((s,i)=>{ if(r[p][i]) eventCounts[i]++; }); });
+    save.currentGame.rounds.forEach(r=>{ if(r[p]) SCORE_ICONS.forEach((s,i)=>{ eventCounts[i] += Number(r[p][i])||0; }); });
   }
   return {seasons, eventCounts};
 }
@@ -1941,11 +2069,14 @@ function renderPlayerReportBody(){
     </div>`;
   }).join('') : '<div class="empty-state">Ainda sem temporadas finalizadas para este técnico.</div>';
 
-  const eventsHtml = SCORE_ICONS.map((s,i)=>`
+  const eventsHtml = SCORE_ICONS.map((s,i)=>{
+    if(s.seasonBonus) return ''; // bônus de temporada é calculado ao vivo, não é "contado" por rodada
+    return `
     <div class="record-card">
       <div class="record-icon ${s.anim}">${s.icon}</div>
       <div><div class="record-label" style="font-size:10px;">${s.label.toUpperCase()}</div><div class="record-val" style="margin-top:4px;">${eventCounts[i]}×</div></div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
   const compareHtml = renderPlayerCompareSeasons(p);
 
