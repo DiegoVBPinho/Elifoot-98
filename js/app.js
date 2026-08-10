@@ -37,11 +37,26 @@ const IDX_ROUND_LEADER = SCORE_ICONS.length - 1;
 
 const MAX_PLAYERS = 6;
 const MAX_ROUNDS = 10;
+// Cores por jogador no gráfico de pontuação por rodada — atribuídas por
+// posição no array save.players (ordem fixa, nunca "gira" quando alguém sai/
+// entra). De propósito fora da paleta semântica do app (ouro = líder/
+// positivo, vermelho = negativo), pra não confundir "cor do jogador" com
+// "sinal da pontuação".
+const PLAYER_CHART_COLORS = ['#5B9BFF', '#F472B6', '#2DD4BF', '#A78BFA', '#FF9F5A', '#8FD14F'];
 const LOCAL_KEY = 'elifoot98_premium_v11';
 
 let state = { saves: [], activeSaveId: null };
 let syncTimer = null;
 let selectedReportPlayer = null;
+// Jogador isolado no gráfico "Pontuação por rodada" (clicou no nome na
+// legenda) — null mostra todo mundo. Fica fora da função de render pra
+// sobreviver a re-renders (o dashboard inteiro re-renderiza a cada evento
+// marcado).
+let seasonChartFocus = null;
+function toggleSeasonChartFocus(p){
+  seasonChartFocus = (seasonChartFocus === p) ? null : p;
+  renderSeasonLineChart();
+}
 
 // =================== SAVES (jogos separados) ===================
 function makeSave(name){
@@ -1080,6 +1095,7 @@ function moodEmoji(p, save){
 function renderLeaderboard(){
   const save = cur();
   const c = document.getElementById('leaderList');
+  renderSeasonLineChart();
   if(!save.players.length){ c.innerHTML = '<div class="empty-state">Cadastre os técnicos para ver o ranking.</div>'; return; }
   const sorted = [...save.players].sort((a,b)=> playerTotal(b) - playerTotal(a));
   // Ninguém deve aparecer "em primeiro" enquanto todo mundo estiver zerado/empatado —
@@ -1113,6 +1129,182 @@ function renderLeaderboard(){
     </div>`;
   }).join('');
   staggerChildren(c);
+}
+
+// =================== GRÁFICO: PONTUAÇÃO POR RODADA ===================
+// Total acumulado de cada jogador "como se a temporada tivesse terminado" em
+// cada rodada já criada (fechada ou a atual, em andamento) — inclui o bônus
+// de Líder de Rodadas recalculado no ponto de cada rodada, pra bater
+// exatamente com o número mostrado no Ranking quando chega no último ponto.
+function computeSeasonProgression(){
+  const save = cur();
+  const n = save.currentGame.rounds.length;
+  const series = {}; save.players.forEach(p=> series[p] = []);
+  for(let i=0; i<n; i++){
+    const counts = {}; save.players.forEach(p=> counts[p] = 0);
+    for(let r=0; r<=i; r++){
+      const w = computeRoundWinner(r, save.players);
+      if(w) counts[w] = (counts[w]||0) + 1;
+    }
+    let max = 0; save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
+    const leadersSoFar = max>0 ? save.players.filter(p=> counts[p]===max) : [];
+    save.players.forEach(p=>{
+      let total = 0;
+      for(let r=0; r<=i; r++) total += roundScore(p, r);
+      if(leadersSoFar.includes(p)) total += SCORE_ICONS[IDX_ROUND_LEADER].val;
+      series[p].push(total);
+    });
+  }
+  return series;
+}
+function renderSeasonLineChart(){
+  const save = cur();
+  const svg = document.getElementById('seasonChart');
+  const legendEl = document.getElementById('seasonChartLegend');
+  const shell = document.getElementById('seasonChartShell');
+  if(!svg) return;
+  svg.innerHTML = '';
+  const prevMsg = shell.querySelector('.season-chart-msg');
+  if(prevMsg) prevMsg.remove();
+
+  if(!save.players.length){
+    legendEl.innerHTML = '<div class="empty-state">Cadastre os técnicos pra ver a evolução da pontuação.</div>';
+    return;
+  }
+  const series = computeSeasonProgression();
+  const n = save.currentGame.rounds.length;
+  const players = save.players;
+
+  if(seasonChartFocus && !players.includes(seasonChartFocus)) seasonChartFocus = null;
+
+  legendEl.innerHTML = players.map((p,i)=>{
+    const last = series[p][series[p].length-1];
+    const hex = PLAYER_CHART_COLORS[i % PLAYER_CHART_COLORS.length];
+    const dimmed = seasonChartFocus && seasonChartFocus !== p;
+    return `<div class="season-chart-legend-item ${dimmed?'dimmed':''}" onclick="toggleSeasonChartFocus('${escapeAttr(p)}')" title="Clique pra ver só ${escapeAttr(p)}"><span class="season-chart-legend-dot" style="background:${hex}"></span><b>${escapeHtml(p)}</b><span class="score" style="color:${hex}">${last>0?'+':''}${last}</span></div>`;
+  }).join('');
+
+  if(n < 2){
+    const msg = document.createElement('div');
+    msg.className = 'empty-state season-chart-msg';
+    msg.textContent = 'Precisa de pelo menos 2 rodadas pra desenhar a evolução.';
+    shell.appendChild(msg);
+    return;
+  }
+
+  const W = 900, H = 260, padL = 40, padR = 46, padT = 16, padB = 28;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const allVals = players.reduce((acc,p)=> acc.concat(series[p]), []);
+  const rawMax = Math.max(0, Math.max.apply(null, allVals));
+  const rawMin = Math.min(0, Math.min.apply(null, allVals));
+  // Eixo Y em degraus fixos em vez de "encaixar sob medida" no valor atual —
+  // assim o quadro não fica se esticando/encolhendo toda hora e a régua
+  // vertical sempre é redonda e fácil de ler. Lado positivo anda de 50 em 50
+  // (0–50 por padrão, vira 100, 150...); lado negativo anda de 10 em 10
+  // (0 a -10 por padrão, desce pra -20, -30... conforme precisar) — os
+  // eventos negativos do jogo são bem menores em módulo que os positivos.
+  const POS_STEP = 50, NEG_STEP = 10;
+  const max = Math.max(POS_STEP, Math.ceil(rawMax/POS_STEP)*POS_STEP);
+  const min = Math.min(-NEG_STEP, Math.floor(rawMin/NEG_STEP)*NEG_STEP);
+
+  // Eixo X sempre representa as 10 rodadas da temporada, fixo — a linha só
+  // "anda" até onde a temporada já chegou (n), o resto do eixo já fica
+  // desenhado esperando (senão a linha esticava pra preencher o espaço todo
+  // com só 2 pontos, o que ficava estranho).
+  const x = (i)=> padL + (innerW * i / (MAX_ROUNDS-1));
+  const y = (v)=> padT + innerH * (1 - (v - min) / (max - min));
+
+  const svgNs = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs){
+    const e = document.createElementNS(svgNs, tag);
+    for(const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  function drawGridLine(v){
+    const yy = y(v);
+    svg.appendChild(el('line', {x1:padL, x2:W-padR, y1:yy, y2:yy, class:'season-chart-grid'}));
+    const lbl = el('text', {x:padL-8, y:yy+3, class:'season-chart-axis', 'text-anchor':'end'});
+    lbl.textContent = Math.round(v);
+    svg.appendChild(lbl);
+  }
+  for(let v = POS_STEP; v <= max; v += POS_STEP) drawGridLine(v);
+  for(let v = -NEG_STEP; v >= min; v -= NEG_STEP) drawGridLine(v);
+  // Linha do zero em destaque — é a referência mais importante do gráfico
+  // (acima dela = ganhando pontos, abaixo = no vermelho).
+  const y0 = y(0);
+  svg.appendChild(el('line', {x1:padL, x2:W-padR, y1:y0, y2:y0, class:'season-chart-zero'}));
+  const zeroLbl = el('text', {x:padL-8, y:y0+3, class:'season-chart-axis season-chart-zero-label', 'text-anchor':'end'});
+  zeroLbl.textContent = '0';
+  svg.appendChild(zeroLbl);
+
+  // Eixo X completo (R1..R10), sempre — independente de quantas rodadas já rolaram.
+  for(let i=0; i<MAX_ROUNDS; i++){
+    const lbl = el('text', {x:x(i), y:H-8, class:'season-chart-axis', 'text-anchor':'middle'});
+    lbl.textContent = 'R'+(i+1);
+    svg.appendChild(lbl);
+  }
+
+  players.forEach((p,pi)=>{
+    if(seasonChartFocus && seasonChartFocus !== p) return; // isolado: só desenha o jogador focado
+    const hex = PLAYER_CHART_COLORS[pi % PLAYER_CHART_COLORS.length];
+    const d = series[p].map((v,i)=> (i===0?'M':'L') + x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+    svg.appendChild(el('path', {d, class:'season-chart-line', stroke:hex}));
+    series[p].forEach((v,i)=>{
+      svg.appendChild(el('circle', {cx:x(i), cy:y(v), r:4.5, fill:hex, class:'season-chart-dot'}));
+    });
+    const lastI = n-1;
+    const ly = y(series[p][lastI]);
+    const nameLbl = el('text', {x:x(lastI)+10, y:ly-7, class:'season-chart-endname', fill:hex});
+    nameLbl.textContent = p;
+    svg.appendChild(nameLbl);
+    const lastV = series[p][lastI];
+    const valLbl = el('text', {x:x(lastI)+10, y:ly+10, class:'season-chart-endval', fill:hex});
+    valLbl.textContent = (lastV>0?'+':'') + lastV;
+    svg.appendChild(valLbl);
+  });
+
+  const crosshair = el('line', {x1:padL, x2:padL, y1:padT, y2:H-padB, class:'season-chart-crosshair'});
+  svg.appendChild(crosshair);
+  // A área de hover só cobre até onde a temporada já chegou (não faz sentido
+  // "passar o mouse" numa rodada que ainda não aconteceu).
+  const hitWidth = Math.max(1, x(n-1) - padL);
+  const hitRect = el('rect', {x:padL, y:padT, width:hitWidth, height:innerH, fill:'transparent'});
+  svg.appendChild(hitRect);
+
+  const tooltip = document.getElementById('seasonChartTooltip');
+  hitRect.addEventListener('mousemove', (e)=>{
+    const rect = svg.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const mx = (e.clientX - rect.left) * scaleX;
+    let idx = Math.round((mx - padL) / (innerW/(MAX_ROUNDS-1)));
+    idx = Math.max(0, Math.min(n-1, idx));
+    const cx = x(idx);
+    crosshair.setAttribute('x1', cx); crosshair.setAttribute('x2', cx);
+    crosshair.style.opacity = 1;
+
+    const rowsHtml = players.filter(p=> !seasonChartFocus || seasonChartFocus===p).map(p=>{
+      const pi = players.indexOf(p);
+      const hex = PLAYER_CHART_COLORS[pi % PLAYER_CHART_COLORS.length];
+      const v = series[p][idx];
+      return `<div class="tt-row"><span class="dot" style="background:${hex}"></span>${escapeHtml(p)}<span class="val" style="color:${hex}">${v>0?'+':''}${v}</span></div>`;
+    }).join('');
+    tooltip.innerHTML = `<div class="tt-head">RODADA ${idx+1}</div>${rowsHtml}`;
+    tooltip.style.opacity = 1;
+
+    const shellRect = shell.getBoundingClientRect();
+    const px = (cx/W)*shellRect.width;
+    const py = (padT/H)*shellRect.height;
+    const ttW = 150;
+    const left = Math.min(Math.max(px - ttW/2, 4), shellRect.width - ttW - 4);
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = Math.max(py - 10, 4) + 'px';
+  });
+  hitRect.addEventListener('mouseleave', ()=>{
+    crosshair.style.opacity = 0;
+    tooltip.style.opacity = 0;
+  });
 }
 
 // =================== ESTATÍSTICAS GENÉRICAS POR EVENTO ===================
