@@ -10,7 +10,21 @@
       "Bash(git remote *)",
       "Bash(git push *)",
       "Bash(node --check js/app.js)",
-      "Bash(node scripts/validate_palette.js \"#F2C230,#12B15C,#4C8DFF,#D97BE0\" --mode dark --surface \"#080B12\")"
+      "Bash(node scripts/validate_palette.js \"#F2C230,#12B15C,#4C8DFF,#D97BE0\" --mode dark --surface \"#080B12\")",
+      "PowerShell(python --version)",
+      "PowerShell(py --version)",
+      "PowerShell(try { $excel = New-Object -ComObject Excel.Application; Write-Output \"Excel COM disponivel: $\\($excel.Version\\)\"; $excel.Quit\\(\\) } catch { Write-Output \"Excel COM NAO disponivel: $\\($_.Exception.Message\\)\" })",
+      "Bash(ls -la \"/c/Users/VICTOR~1/AppData/Local/Temp/claude/C--Users-Victor-Pinho-Documents-Elifoot-elifoot98-site----Rev-11/94189be3-10af-4d67-a4bb-7458cd1f3d0f/scratchpad/Leituras_Victor.xlsx\")",
+      "Bash(py -m markitdown \"C:\\\\Users\\\\Victor Pinho\\\\AppData\\\\Local\\\\Temp\\\\Aula-06-Teste-Unidade.pptx\")",
+      "Bash(mkdir -p pptx_extract)",
+      "Bash(unzip -oq \"C:\\\\Users\\\\Victor Pinho\\\\AppData\\\\Local\\\\Temp\\\\Aula-06-Teste-Unidade.pptx\" -d \"pptx_extract/a06\")",
+      "Bash(unzip -oq \"C:\\\\Users\\\\Victor Pinho\\\\AppData\\\\Local\\\\Temp\\\\Aula-07-TesteMock.pptx\" -d \"pptx_extract/a07\")",
+      "Bash(unzip -oq \"C:\\\\Users\\\\Victor Pinho\\\\AppData\\\\Local\\\\Temp\\\\Aula-08-PadrõesParaCriarTestes.pptx\" -d \"pptx_extract/a08\")",
+      "Bash(unzip -oq \"C:\\\\Users\\\\Victor Pinho\\\\AppData\\\\Local\\\\Temp\\\\Aula-09-IntegracaoContinua.pptx\" -d \"pptx_extract/a09\")",
+      "Bash(sed -e '/__MASCOTE_B64__/{r assets/mascote-eye.b64.txt' -e 'd}' hub.html)",
+      "Bash(python3 -c \"print\\('ok'\\)\")",
+      "Bash(awk 'BEGIN{found=0} /data:image\\\\/png;base64,$/{print; getline line < \"assets/mascote-eye.b64.txt\"; printf \"%s\", line; print \"\\\\\" alt=\\\\\"Mascote Bigger Brother, um robô branco com um olho azul brilhante no peito\\\\\" />\"; getline; next} {print}' hub.html)",
+      "Bash(mv hub_final.html hub.html)"
     ]
   }
 }

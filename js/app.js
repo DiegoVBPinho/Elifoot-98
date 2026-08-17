@@ -744,9 +744,12 @@ function computeRoundWinsCounts(){
 // Quem está na frente em rodadas vencidas até agora — vira o "Líder de
 // Rodadas" e ganha o bônus de temporada (SCORE_ICONS[IDX_ROUND_LEADER].val).
 // Empate no topo: todos os empatados recebem (mesma regra do Rei do
-// Pênalti/Distrital).
+// Pênalti/Distrital). O bônus só existe a partir da 10ª rodada — não faz
+// sentido premiar "quem lidera até agora" enquanto a temporada ainda nem
+// chegou na última rodada.
 function computeRoundLeaders(){
   const save = cur();
+  if(save.currentGame.rounds.length < MAX_ROUNDS) return [];
   const counts = computeRoundWinsCounts();
   let max = 0;
   save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
@@ -1141,13 +1144,18 @@ function computeSeasonProgression(){
   const n = save.currentGame.rounds.length;
   const series = {}; save.players.forEach(p=> series[p] = []);
   for(let i=0; i<n; i++){
-    const counts = {}; save.players.forEach(p=> counts[p] = 0);
-    for(let r=0; r<=i; r++){
-      const w = computeRoundWinner(r, save.players);
-      if(w) counts[w] = (counts[w]||0) + 1;
+    // Bônus de Líder de Rodadas só existe a partir da 10ª rodada (i===9) —
+    // antes disso ninguém recebe, nem no gráfico.
+    let leadersSoFar = [];
+    if(i+1 >= MAX_ROUNDS){
+      const counts = {}; save.players.forEach(p=> counts[p] = 0);
+      for(let r=0; r<=i; r++){
+        const w = computeRoundWinner(r, save.players);
+        if(w) counts[w] = (counts[w]||0) + 1;
+      }
+      let max = 0; save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
+      leadersSoFar = max>0 ? save.players.filter(p=> counts[p]===max) : [];
     }
-    let max = 0; save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
-    const leadersSoFar = max>0 ? save.players.filter(p=> counts[p]===max) : [];
     save.players.forEach(p=>{
       let total = 0;
       for(let r=0; r<=i; r++) total += roundScore(p, r);
