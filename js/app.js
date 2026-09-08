@@ -13,17 +13,17 @@ const SCORE_ICONS = [
   {icon:'⚽', label:'Rei do Pênalti',                val:-1, anim:'anim-spin', auto:true},
   {icon:'🎁', label:'Rei do Distrital',              val:-1, anim:'anim-bounce', auto:true},
   {icon:'💵', label:'Começou com 2 Mi',              val:-1, anim:'anim-flip'},
-  {icon:'👆', label:'1º a Subir',                    val:10,  anim:'anim-bounce'},
+  {icon:'👆', label:'Subiu na 1ª Rodada',             val:10,  anim:'anim-bounce'},
   {icon:'⬆️', label:'Melhor colocado no ranking',    val:5,   anim:'anim-spin-slow'},
   {icon:'1️⃣', label:'Parou na 1ª Divisão',           val:5,   anim:'anim-spin-slow'},
   {icon:'2️⃣', label:'Parou na 2ª Divisão',           val:3,   anim:'anim-spin-slow'},
   {icon:'3️⃣', label:'Parou na 3ª Divisão',           val:1,   anim:'anim-spin-slow'},
-  {icon:'👕', label:'Time Dado',                      val:-1,  anim:'anim-wiggle'},
+  {icon:'👕', label:'Time Dado',                      val:-1,  anim:'anim-wiggle', counter:true},
   // "seasonBonus": não é marcado rodada a rodada — é recalculado ao vivo a
-  // partir de quem tem mais rodadas vencidas na temporada (ver
-  // computeRoundLeaders) e soma só UMA VEZ no total do jogador, não uma vez
-  // por rodada. Por isso roundScore() ignora esse índice e playerTotal() soma
-  // ele à parte.
+  // partir de quem foi marcado mais vezes como "Melhor colocado no ranking"
+  // na temporada (ver computeRoundLeaders) e soma só UMA VEZ no total do
+  // jogador, não uma vez por rodada. Por isso roundScore() ignora esse
+  // índice e playerTotal() soma ele à parte.
   {icon:'🥇', label:'Líder de Rodadas (Temporada)',  val:20,  anim:'anim-shine', auto:true, seasonBonus:true},
 ];
 // Índices fixos de eventos que têm lógica especial em outros lugares do
@@ -33,6 +33,7 @@ const IDX_CLEINA = 3;
 const IDX_DEMITIDO_EVENTO = 4;
 const IDX_PEN = 5;
 const IDX_DIST = 6;
+const IDX_MELHOR_RANKING = 9;
 const IDX_ROUND_LEADER = SCORE_ICONS.length - 1;
 
 const MAX_PLAYERS = 6;
@@ -675,7 +676,7 @@ function renderScoreTable(){
         return;
       }
       // Bônus de temporada (Líder de Rodadas): não vem de pdata, vem de quem
-      // está liderando em rodadas vencidas até agora.
+      // foi "Melhor colocado no ranking" mais vezes até agora.
       const checked = s.seasonBonus ? roundLeaders.includes(p) : !!pdata[i];
       if(s.auto){
         html += `<td><span class="toggle locked ${checked?'on':''}" title="Marcado automaticamente">${checked?'✓':''}</span></td>`;
@@ -741,8 +742,18 @@ function computeRoundWinsCounts(){
   });
   return counts;
 }
-// Quem está na frente em rodadas vencidas até agora — vira o "Líder de
-// Rodadas" e ganha o bônus de temporada (SCORE_ICONS[IDX_ROUND_LEADER].val).
+// Quantas vezes cada jogador foi marcado "Melhor colocado no ranking"
+// (SCORE_ICONS[IDX_MELHOR_RANKING]) na temporada atual.
+function computeMelhorRankingCounts(){
+  const save = cur();
+  const counts = {}; save.players.forEach(p=> counts[p] = 0);
+  save.currentGame.rounds.forEach(r=>{
+    save.players.forEach(p=>{ if(r[p] && r[p][IDX_MELHOR_RANKING]) counts[p] = (counts[p]||0) + 1; });
+  });
+  return counts;
+}
+// Quem foi "Melhor colocado no ranking" mais vezes na temporada — vira o
+// "Líder de Rodadas" e ganha o bônus de temporada (SCORE_ICONS[IDX_ROUND_LEADER].val).
 // Empate no topo: todos os empatados recebem (mesma regra do Rei do
 // Pênalti/Distrital). O bônus só existe a partir da 10ª rodada — não faz
 // sentido premiar "quem lidera até agora" enquanto a temporada ainda nem
@@ -750,7 +761,7 @@ function computeRoundWinsCounts(){
 function computeRoundLeaders(){
   const save = cur();
   if(save.currentGame.rounds.length < MAX_ROUNDS) return [];
-  const counts = computeRoundWinsCounts();
+  const counts = computeMelhorRankingCounts();
   let max = 0;
   save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
   if(max <= 0) return [];
@@ -1150,8 +1161,10 @@ function computeSeasonProgression(){
     if(i+1 >= MAX_ROUNDS){
       const counts = {}; save.players.forEach(p=> counts[p] = 0);
       for(let r=0; r<=i; r++){
-        const w = computeRoundWinner(r, save.players);
-        if(w) counts[w] = (counts[w]||0) + 1;
+        save.players.forEach(p=>{
+          const pdata = save.currentGame.rounds[r][p];
+          if(pdata && pdata[IDX_MELHOR_RANKING]) counts[p] = (counts[p]||0) + 1;
+        });
       }
       let max = 0; save.players.forEach(p=>{ if(counts[p] > max) max = counts[p]; });
       leadersSoFar = max>0 ? save.players.filter(p=> counts[p]===max) : [];
@@ -1427,7 +1440,7 @@ function renderSeasonAwards(){
     {icon:'⚽', anim:'anim-spin',      label:'Pênaltis (acumulado)', name: leaderPen.names, val: leaderPen.val>0? leaderPen.val : null},
     {icon:'🎁', anim:'anim-bounce',    label:'Rei do Distrital (temporada)', name: distWins.names, val: distWins.val>0? distWins.val : null},
     {icon:'🎁', anim:'anim-bounce',    label:'Distrital (acumulado)', name: leaderDist.names, val: leaderDist.val>0? leaderDist.val : null},
-    {icon:'🦆', anim:'anim-duck',      label:'+ demitido da temporada', name: leaderDemitido.names, val: leaderDemitido.val>0? leaderDemitido.val : null},
+    {icon:'❌', anim:'anim-wiggle',    label:'+ demitido da temporada', name: leaderDemitido.names, val: leaderDemitido.val>0? leaderDemitido.val : null},
     {icon:'📞', anim:'anim-bounce',    label:'+ chamado pra assumir o time', name: leaderChamado.names, val: leaderChamado.val>0? leaderChamado.val : null},
   ];
 
@@ -1632,7 +1645,7 @@ const SKILL_HUB = {x:430, y:300, r:54};
 const SKILL_NODES = [
   {id:'b1', tier:'basico',  x:250, y:150, r:36, icon:'🍸', label:'Campeão da Taça',    check:s=> s.tacas>0},
   {id:'b2', tier:'basico',  x:120, y:190, r:36, icon:'🥇', label:'Venceu uma Rodada',  check:s=> s.roundWinsTotal>0},
-  {id:'b3', tier:'basico',  x:90,  y:320, r:36, icon:'👆', label:'1º a Subir',         check:s=> s.subiu>0},
+  {id:'b3', tier:'basico',  x:90,  y:320, r:36, icon:'👆', label:'Subiu na 1ª Rodada',  check:s=> s.subiu>0},
   {id:'b4', tier:'basico',  x:160, y:440, r:36, icon:'⬆️', label:'Melhor do Ranking',  check:s=> s.melhorRanking>0},
 
   {id:'m1', tier:'medio',   x:610, y:150, r:36, icon:'🤝', label:'Dobradinha',         check:s=> s.dobradinhas>0},
