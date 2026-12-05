@@ -65,7 +65,7 @@ function makeSave(name){
   return {
     id, name: name || 'Jogo 1',
     players: [],
-    currentGame: { rounds:[{}], penalties:[{}], distrital:[{}], cleina:[{}], chamado:[{}], demitido:[{}], currentRound:0 },
+    currentGame: { rounds:[{}], penalties:[{}], distrital:[{}], cleina:[{}], chamado:[{}], demitido:[{}], ajuste:[{}], currentRound:0 },
     games: []
   };
 }
@@ -94,6 +94,7 @@ function normalizeSave(sv){
   if(!sv.currentGame.cleina) sv.currentGame.cleina = sv.currentGame.rounds.map(()=>({}));
   if(!sv.currentGame.chamado) sv.currentGame.chamado = sv.currentGame.rounds.map(()=>({}));
   if(!sv.currentGame.demitido) sv.currentGame.demitido = sv.currentGame.rounds.map(()=>({}));
+  if(!sv.currentGame.ajuste) sv.currentGame.ajuste = sv.currentGame.rounds.map(()=>({}));
   if(typeof sv.currentGame.currentRound !== 'number') sv.currentGame.currentRound = 0;
   if(!sv.players) sv.players = [];
   if(!sv.games) sv.games = [];
@@ -721,6 +722,10 @@ function roundScore(p, roundIdx){
   const demCount = demitidoData[p] || 0;
   const freeDem = pdata[IDX_DEMITIDO_EVENTO] ? 1 : 0;
   rs += -1 * Math.max(0, demCount - freeDem);
+  // Ajuste manual de pontos (+/-) dado pelo botão no ranking: vale pra
+  // rodada em que foi aplicado e entra no total da temporada.
+  const ajusteData = save.currentGame.ajuste[roundIdx] || {};
+  rs += (Number(ajusteData[p]) || 0);
   return rs;
 }
 function playerTotal(p){
@@ -1077,6 +1082,23 @@ function changeDemitido(p, delta){
   renderSeasonAwards();
 }
 
+// =================== AJUSTE MANUAL DE PONTOS (+/-) ===================
+// Botão no ranking pra dar (ou tirar) ponto de um jogador: +1 ou -1 por
+// clique, na rodada atual. Sem trava em zero — o menos serve pra corrigir
+// um ponto dado errado. Salva e sincroniza como os outros contadores.
+function changeAjuste(p, delta){
+  const save = cur();
+  const round = save.currentGame.currentRound;
+  if(!isRoundEditable(round)) return;
+  if(!save.currentGame.ajuste[round]) save.currentGame.ajuste[round] = {};
+  const val = save.currentGame.ajuste[round][p] || 0;
+  save.currentGame.ajuste[round][p] = val + delta;
+  saveState();
+  renderLeaderboard();
+  renderScoreTable();
+  renderSeasonAwards();
+}
+
 // =================== HUMOR DOS TÉCNICOS (personagens) ===================
 // Placeholder por enquanto: emoji de rosto. Quando você mandar as imagens
 // dos personagens, é só trocar o retorno desta função por um <img>.
@@ -1127,6 +1149,7 @@ function renderLeaderboard(){
     const isLeader = hasLeader && i===0;
     const wins = roundWinCounts[p] || 0;
     const getsBonus = bonusLeaders.includes(p);
+    const ajuste = (save.currentGame.ajuste[save.currentGame.currentRound] || {})[p] || 0;
     return `<div class="coach-card ${isLeader?'leading':''}">
       <div class="coach-avatar-wrap">
         <div class="coach-avatar">${mood}</div>
@@ -1137,6 +1160,14 @@ function renderLeaderboard(){
         <div class="coach-tags">
           <span class="chip" style="padding:2px 8px;font-size:11px;">🥇 ${wins}× em 1º</span>
           ${getsBonus ? `<span class="chip gold" style="padding:2px 8px;font-size:11px;">+${bonusVal} pts líder</span>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+          <span style="font-size:11px;opacity:.75;">Ajuste</span>
+          <div class="stepper">
+            <span class="step-btn minus" onclick="changeAjuste('${escapeAttr(p)}',-1)">−</span>
+            <span class="step-count mono">${ajuste}</span>
+            <span class="step-btn plus" onclick="changeAjuste('${escapeAttr(p)}',1)">+</span>
+          </div>
         </div>
       </div>
       <div class="coach-score mono" style="color:${totalColor(total)}">${total}</div>
